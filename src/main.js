@@ -3,7 +3,8 @@ import { cellLabels, staticText } from "./static-translations.js";
 import { createBoard } from "./components/board.js";
 import { Game } from "./engine/game.js";
 import { OPPONENTS } from "./engine/ai.js";
-import { FLEET } from "./engine/board.js";
+import { FLEET, coordinate } from "./engine/board.js";
+import { Placement } from "./placement.js";
 
 // Preferences are a convenience: blocked or invalid storage falls back to the defaults.
 const preferences = {
@@ -28,10 +29,19 @@ const game = new Game(paces.includes(savedPace) ? { delay: savedPace } : {});
 const savedOpponent = preferences.read("statki-opponent");
 if (OPPONENTS.some((item) => item.id === savedOpponent)) game.selectOpponent(savedOpponent);
 const $ = (id) => document.getElementById(id);
-const updateEnemy = createBoard($("enemy-board"), (row, col) =>
-  game.fire(row, col),
-);
-const updatePlayer = createBoard($("player-board"));
+const placement = new Placement(game);
+// The latest result of arranging the fleet, translated again on every update.
+let placed = null;
+const updateEnemy = createBoard($("enemy-board"), {
+  onSelect: (row, col) => game.fire(row, col),
+});
+const updatePlayer = createBoard($("player-board"), {
+  onSelect: (row, col) => arrange(placement.choose(row, col)),
+  onPoint: (row, col) => {
+    placement.pointer = row === null ? null : [row, col];
+    if (game.phase === "setup") renderPlayer();
+  },
+});
 for (const opponent of OPPONENTS) {
   const button = document.createElement("button");
   button.type = "button";
@@ -60,6 +70,80 @@ function fleet(id, board) {
   }).join("");
 }
 
+const span = (parts) =>
+  parts.length > 1 ? `${coordinate(...parts[0])}–${coordinate(...parts.at(-1))}` : coordinate(...parts[0]);
+
+function placementText(result) {
+  switch (result?.action) {
+    case "select":
+      return result.length > 1
+        ? t("Wybrano statek {length}-masztowy. Wskaż nowe pole albo wybierz go ponownie, aby obrócić.", result)
+        : t("Wybrano statek 1-masztowy. Wskaż nowe pole.");
+    case "move":
+      return t("Statek przeniesiony: {squares}.", { squares: span(result.parts) });
+    case "rotate":
+      return t("Statek obrócony: {squares}.", { squares: span(result.parts) });
+    case "blocked":
+      return t("Tu się nie zmieści. Statki nie mogą się stykać.");
+    case "stuck":
+      return t("Brak miejsca na obrót. Statki nie mogą się stykać.");
+    case "none":
+      return t("Najpierw wybierz statek.");
+    case "cancel":
+      return t("Wybór anulowany.");
+    default:
+      return "";
+  }
+}
+
+// Clearing the live region for a frame makes screen readers read the same text again.
+function repeatAnnouncement() {
+  const region = $("game-announcement"),
+    text = region.textContent;
+  region.textContent = "";
+  requestAnimationFrame(() => {
+    if (!region.textContent) region.textContent = text;
+  });
+}
+
+function arrange(result) {
+  if (!result) return;
+  const again = placementText(result) === placementText(placed);
+  placed = result;
+  update();
+  if (again) repeatAnnouncement();
+}
+
+function resetPlacement() {
+  placement.reset();
+  placed = null;
+}
+
+function renderPlayer() {
+  const setup = game.phase === "setup";
+  updatePlayer(game.player, {
+    active: setup,
+    interactive: setup,
+    finished: game.phase === "over",
+    winner: game.winner === "player",
+    reveal: true,
+    last: game.history.find((item) => item.actor === "enemy"),
+    placement: setup ? placement.view() : undefined,
+  });
+}
+
+function summary() {
+  const shots = game.shots.player,
+    accuracy = Math.round((100 * game.enemy.hits) / shots);
+  return game.winner === "player"
+    ? t("Twoje strzały: {shots}, celność: {accuracy}%", { shots, accuracy })
+    : t("Twoje strzały: {shots}, zatopione: {sunk}/{total}", {
+      shots,
+      sunk: FLEET.length - game.enemy.remaining.length,
+      total: FLEET.length,
+    });
+}
+
 let previousPhase = game.phase;
 function update() {
   const opponent = OPPONENTS.find((item) => item.id === game.strategy);
@@ -68,7 +152,7 @@ function update() {
   const yourTurn = game.turn === "player";
   const activeTurn = game.phase === "playing";
   const turnState = yourTurn ? "attacking" : "under-attack";
-  const turnLabel = yourTurn ? t("Atakujesz") : t("Jesteś atakowany");
+  const turnLabel = yourTurn ? t("Atakujesz") : t("Pod ostrzałem");
   for (const actor of ["player", "enemy"]) {
     const status = $(`${actor}-status`);
     const target = activeTurn && actor === (yourTurn ? "enemy" : "player");
@@ -82,7 +166,10 @@ function update() {
   resultCard.classList.toggle("result-note", over);
   resultCard.classList.toggle("notebook-scrap", over);
   resultCard.dataset.result = over ? game.winner === "player" ? "win" : "loss" : "";
-  title.textContent = over ? game.winner === "player" ? t("Wygrałeś") : t("Przegrałeś") : t("statki");
+  title.textContent = over ? game.winner === "player" ? t("Wygrana") : t("Przegrana") : t("statki");
+  const stats = over ? summary() : "";
+  $("result-stats").hidden = !over;
+  $("result-stats").textContent = stats;
   const replay = $("replay");
   replay.hidden = !over;
   const latest = game.history[0];
@@ -99,18 +186,25 @@ function update() {
       ? t("Twój strzał w {coordinate}: {result}.", shot)
       : t("{name} strzela w {coordinate}: {result}.", shot);
   }
+  const ending = game.winner === "player"
+    ? t("Zwycięstwo! Morze jest Twoje.")
+    : t("{name} wygrywa tę bitwę.", { name: opponent.name });
   const announcement = setup
-    ? t("Wybierz rywala i ustaw flotę. Zaczynasz Ty.")
+    ? placementText(placed) || t("Wybierz rywala i ustaw flotę. Zaczynasz Ty.")
     : over
-      ? game.winner === "player"
-        ? t("Zwycięstwo! Morze jest Twoje.")
-        : t("{name} wygrywa tę bitwę", { name: opponent.name })
+      ? `${ending} ${stats}.`
       : `${result} ${turn}`;
   if ($("game-announcement").textContent !== announcement) {
     $("game-announcement").textContent = announcement;
   }
   $("start").hidden = !setup;
   $("shuffle").hidden = !setup;
+  // Before the battle the legend explains arranging the fleet instead of shot marks.
+  document.querySelector(".legend").classList.toggle("arranging", setup);
+  const hint = $("placement-hint");
+  hint.hidden = !setup;
+  hint.textContent = placementText(placed) || t("Wybierz statek i wskaż nowe pole. Ponowny wybór obraca statek.");
+  hint.dataset.state = ["blocked", "stuck", "none"].includes(placed?.action) ? "error" : "";
   $("opponent-setup").hidden = !setup;
   // The opponent picker covers the enemy board before the battle.
   $("enemy-board").inert = setup;
@@ -145,12 +239,7 @@ function update() {
     reveal: over,
     last: game.history.find((item) => item.actor === "player"),
   });
-  updatePlayer(game.player, {
-    finished: over,
-    winner: game.winner === "player",
-    reveal: true,
-    last: game.history.find((item) => item.actor === "enemy"),
-  });
+  renderPlayer();
   fleet("enemy-fleet", game.enemy);
   fleet("player-fleet", game.player);
   if (previousPhase === "playing" && over && !document.querySelector("dialog[open]")) {
@@ -176,13 +265,7 @@ for (const name of ["rules", "settings"]) {
   // A modal makes the live region inert, so repeat a state that changed behind it.
   dialog.addEventListener("close", () => {
     document.documentElement.style.scrollbarGutter = "";
-    const region = $("game-announcement"),
-      text = region.textContent;
-    if (text === announced) return;
-    region.textContent = "";
-    requestAnimationFrame(() => {
-      if (!region.textContent) region.textContent = text;
-    });
+    if ($("game-announcement").textContent !== announced) repeatAnnouncement();
   });
   dialog.querySelector("[data-close-dialog]").addEventListener("click", () => dialog.close());
   const outside = (event) => {
@@ -201,6 +284,7 @@ for (const name of ["rules", "settings"]) {
 }
 
 $("start").addEventListener("click", () => {
+  resetPlacement();
   game.start();
   $("enemy-board").querySelector(".cell[tabindex=\"0\"]")?.focus();
 });
@@ -211,9 +295,16 @@ for (const button of document.querySelectorAll("[data-delay]")) {
     if (game.delay === delay) preferences.write("statki-pace", String(delay));
   });
 }
-$("shuffle").addEventListener("click", () => game.shuffleFleet());
+$("shuffle").addEventListener("click", () => {
+  resetPlacement();
+  game.shuffleFleet();
+});
+$("player-board").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") arrange(placement.cancel());
+});
 for (const button of [$("new-game"), $("replay")]) {
   button.addEventListener("click", () => {
+    resetPlacement();
     game.newGame();
     $("settings-dialog").close();
     $("start").focus();

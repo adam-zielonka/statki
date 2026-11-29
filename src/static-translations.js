@@ -22,7 +22,7 @@ export const staticText = {
   ".legend > span:nth-child(4)": "<i class=\"legend-sunk pen-cross\">×</i>Zatopiony",
   "#rules-title": "Zasady gry",
   ".rules li:nth-child(1)":
-    "<strong>Przygotuj flotę.</strong> Masz 10 statków i 20 masztów. Losuj ustawienie do woli przed startem.",
+    "<strong>Przygotuj flotę.</strong> Masz 10 statków i 20 masztów. Wybierz statek i wskaż mu nowe pole, a ponownym wyborem obróć go. Możesz też losować ustawienie.",
   ".rules li:nth-child(2)":
     "<strong>Wybierz pole rywala.</strong> Trafienie daje kolejny strzał. Pudło przekazuje turę przeciwnikowi.",
   ".rules li:nth-child(3)":

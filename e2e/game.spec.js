@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { generateShips } from "../src/utils.js";
+import { Board, coordinate, movedParts, rotatedParts } from "../src/engine/board.js";
 
-// Fleet fixture for prepare()'s seed: generate the player's fleet, then the enemy's.
-function enemyFleet() {
+// Fleet fixtures for prepare()'s seed: the player's fleet is generated first, then the enemy's.
+function seededFleets() {
   const original = Math.random;
   let seed = 117;
   Math.random = () => {
@@ -10,12 +11,12 @@ function enemyFleet() {
     return seed / 2 ** 32;
   };
   try {
-    generateShips();
-    return generateShips().flat();
+    return [generateShips(), generateShips()];
   } finally {
     Math.random = original;
   }
 }
+const enemyFleet = () => seededFleets()[1].flat();
 
 const openCell = "#enemy-board .cell[aria-disabled=\"false\"]";
 
@@ -65,7 +66,7 @@ for (const id of ["random", "hunter", "parity", "sonar"]) {
     await expect(page.locator("#enemy-status")).toHaveText("Atakujesz");
     await expect(page.locator("#player-status")).toBeHidden();
     const labels = await passTurn(page);
-    expect(labels).toEqual([{ text: "", hidden: true }, { text: "Jesteś atakowany", hidden: false }]);
+    expect(labels).toEqual([{ text: "", hidden: true }, { text: "Pod ostrzałem", hidden: false }]);
     await expect(page.locator("#player-board .last-shot")).toHaveCount(1);
     // Exercise native clearTimeout while a bot may have another shot pending.
     await page.locator("#settings-open").click();
@@ -181,6 +182,13 @@ for (const outcome of ["win", "loss"]) {
     await page.locator(".settings .dialog-close").click();
     await page.locator("#start").click();
     const targets = enemyFleet();
+    if (outcome === "win") {
+      // One miss first, so the reported accuracy is not a trivial 100%.
+      const water = await page.locator(openCell).evaluateAll((cells, fleet) => cells
+        .map(cell => cell.getAttribute("aria-label").split(":")[0])
+        .find(name => !fleet.includes(name)), targets);
+      await page.locator("#enemy-board").getByRole("button", { name: `${water}: nieodkryte`, exact: true }).click();
+    }
     for (let shot = 0; shot < 100; shot++) {
       await page.waitForFunction(selector => document.querySelector(`${selector}, #result-card.result-note`), openCell);
       if (await page.locator("#result-card.result-note").count()) break;
@@ -191,9 +199,26 @@ for (const outcome of ["win", "loss"]) {
       await target.click();
       if (shot === 0) await expect(page.locator(".battle-effects")).toHaveCount(0);
     }
-    await expect(page.locator(".result-note #title")).toHaveText(outcome === "win" ? "Wygrałeś" : "Przegrałeś");
+    await expect(page.locator(".result-note #title")).toHaveText(outcome === "win" ? "Wygrana" : "Przegrana");
+    // The scripted win misses once; the loss reports how much of the enemy fleet went down.
+    const stats = page.locator("#result-stats");
+    await expect(stats).toHaveText(outcome === "win"
+      ? "Twoje strzały: 21, celność: 95%"
+      : /^Twoje strzały: \d+, zatopione: \d\/10$/);
+    await expect(page.locator("#game-announcement")).toContainText(await stats.textContent());
     // Disabled cells cannot keep focus; the rematch button next to the result takes it.
     await expect(page.locator("#replay")).toBeFocused();
+    // Side by side, the score must stay clear of the centred result card.
+    for (const size of [{ width: 960, height: 600 }, { width: 1180, height: 820 }, { width: 1536, height: 864 }]) {
+      await page.setViewportSize(size);
+      expect(await stats.evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].every(line => [0.05, 0.5, 0.95].every(x =>
+          node.contains(document.elementFromPoint(line.left + x * line.width, line.top + line.height / 2))));
+      }), `score covered at ${size.width}px`).toBe(true);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator("#result-card")).toHaveAttribute("data-result", outcome);
     expect(await boardPositions()).toEqual(initialPositions);
     await expect(page.locator(".board-status:visible")).toHaveCount(0);
@@ -213,6 +238,12 @@ for (const outcome of ["win", "loss"]) {
     expect(await flame.evaluate(node => node.getAnimations().some(a => a.playState === "running"))).toBe(true);
     expect(await page.locator(".firework-burst").first().evaluate(node =>
       node.getAnimations().some(a => a.playState === "running"))).toBe(true);
+    // The effects come to rest after a few seconds instead of keeping a phone busy.
+    expect(await page.locator(".battle-effects").evaluateAll(layers => layers.every(layer =>
+      layer.getAnimations({ subtree: true }).every(a => {
+        const timing = a.effect.getComputedTiming();
+        return timing.endTime <= 12000 && timing.fill === "forwards";
+      })))).toBe(true);
     const replayBox = await page.locator("#replay").boundingBox();
     const cardBox = await page.locator("#result-card").boundingBox();
     await expect(page.locator("#result-card #replay")).toBeVisible();
@@ -244,6 +275,7 @@ for (const outcome of ["win", "loss"]) {
     await page.locator("#settings-open").click();
     await page.locator("[data-language=\"en\"]").click();
     await expect(page.locator(".result-note #title")).toHaveText(outcome === "win" ? "You won" : "You lost");
+    await expect(stats).toHaveText(/^Your shots: \d+, /);
     expect(await flame.evaluate(node => node.isConnected)).toBe(true);
     expect(await boardPositions()).toEqual(initialPositions);
     await expect(page.locator("#player-title")).toHaveText("Me");
@@ -261,6 +293,7 @@ for (const outcome of ["win", "loss"]) {
     await page.locator("#replay").click();
     await expect(page.locator("#title")).toHaveText("statki");
     await expect(page.locator("#result-card")).not.toHaveClass(/result-note/);
+    await expect(stats).toBeHidden();
     await expect(page.locator("#opponent-setup")).toBeVisible();
     await expect(page.locator(".battle-effects")).toHaveCount(0);
     await expect(page.locator(".board-status:visible")).toHaveCount(0);
@@ -402,3 +435,134 @@ for (const mobile of [false, true]) {
     await context.close();
   });
 }
+
+test("ships move and turn before the battle with a pointer and the keyboard", async ({ page }) => {
+  const errors = await prepare(page);
+  const [fleet] = seededFleets();
+  const model = new Board(fleet);
+  const board = page.locator("#player-board");
+  const cell = ([row, col]) => board.getByRole("button", { name: new RegExp(`^${coordinate(row, col)}: `) });
+  const ships = () => board.locator(".cell.ship").evaluateAll(cells =>
+    cells.map(item => item.getAttribute("aria-label").split(":")[0]).sort());
+  const names = (parts) => parts.map(([row, col]) => coordinate(row, col));
+  const range = (parts) => names(parts).length > 1 ? `${names(parts)[0]}–${names(parts).at(-1)}` : names(parts)[0];
+  const announcement = page.locator("#game-announcement"),
+    hint = page.locator("#placement-hint");
+  const water = [...Array(100).keys()].map(i => [Math.floor(i / 10), i % 10])
+    .filter(([row, col]) => !model.cells[row][col].ship);
+  await expect(hint).toHaveText("Wybierz statek i wskaż nowe pole. Ponowny wybór obraca statek.");
+  await expect(board.locator(".cell[tabindex=\"0\"]")).toHaveCount(1);
+  await expect(page.locator(".legend > span:visible")).toHaveCount(2);
+
+  // Choose the four-master by its second square; a move keeps that square under the pointer.
+  const four = model.ships[0];
+  await cell(four[1]).click();
+  await expect(announcement).toHaveText(
+    "Wybrano statek 4-masztowy. Wskaż nowe pole albo wybierz go ponownie, aby obrócić.");
+  await expect(board.locator(".selected-ship")).toHaveCount(4);
+  await expect(cell(four[0])).toHaveAccessibleName(`${coordinate(...four[0])}: wybrany statek`);
+  // The pointer still rests on the chosen square, where the name tells whether a turn fits.
+  await expect(cell(four[1])).toHaveAccessibleName(
+    new RegExp(`^${coordinate(...four[1])}: wybrany statek, (nowe położenie|tu się nie zmieści)$`));
+  const target = water.find(square => model.canPlace(0, movedParts(four, 1, square)));
+  const moved = movedParts(four, 1, target);
+  await cell(target).hover();
+  await expect(board.locator(".placement-preview:not(.placement-invalid)")).toHaveCount(4);
+  await cell(target).click();
+  model.moveShip(0, moved);
+  await expect(announcement).toHaveText(`Statek przeniesiony: ${range(moved)}.`);
+  await expect(board.locator(".selected-ship")).toHaveCount(0);
+  expect(await ships()).toEqual(model.ships.flatMap(names).sort());
+
+  // A position touching another ship is drawn in red and refused.
+  const single = model.ships.findIndex(ship => ship.length === 1);
+  const blocked = water.find(square => !model.cells[square[0]][square[1]].ship &&
+    !model.canPlace(single, [square]));
+  await cell(model.ships[single][0]).click();
+  await cell(blocked).click();
+  await expect(announcement).toHaveText("Tu się nie zmieści. Statki nie mogą się stykać.");
+  await expect(hint).toHaveAttribute("data-state", "error");
+  await expect(board.locator(".placement-invalid")).toHaveCount(1);
+  expect(await ships()).toEqual(model.ships.flatMap(names).sort());
+  await page.keyboard.press("Escape");
+  await expect(announcement).toHaveText("Wybór anulowany.");
+  await expect(board.locator(".selected-ship")).toHaveCount(0);
+
+  // Choosing the selected ship again turns it.
+  const turning = model.ships.findIndex(ship => ship.length > 1 && rotatedParts(ship, ship[0])
+    .some(parts => model.canPlace(model.ships.indexOf(ship), parts)));
+  const pivot = model.ships[turning][0];
+  const turned = rotatedParts(model.ships[turning], pivot).find(parts => model.canPlace(turning, parts));
+  await cell(pivot).click();
+  await cell(pivot).click();
+  model.moveShip(turning, turned);
+  await expect(announcement).toHaveText(`Statek obrócony: ${range(turned)}.`);
+  expect(await ships()).toEqual(model.ships.flatMap(names).sort());
+
+  // The keyboard picks up a single square and carries it with the arrows.
+  await page.keyboard.press("Escape");
+  const free = water.filter(([row, col]) => !model.cells[row][col].ship)
+    .find(square => model.canPlace(single, [square]));
+  await cell(model.ships[single][0]).focus();
+  await page.keyboard.press("Enter");
+  await expect(announcement).toHaveText("Wybrano statek 1-masztowy. Wskaż nowe pole.");
+  const [fromRow, fromCol] = model.ships[single][0];
+  for (let step = fromRow; step !== free[0]; step += Math.sign(free[0] - fromRow)) {
+    await page.keyboard.press(free[0] > fromRow ? "ArrowDown" : "ArrowUp");
+  }
+  for (let step = fromCol; step !== free[1]; step += Math.sign(free[1] - fromCol)) {
+    await page.keyboard.press(free[1] > fromCol ? "ArrowRight" : "ArrowLeft");
+  }
+  await expect(cell(free)).toBeFocused();
+  await expect(cell(free)).toHaveAccessibleName(`${coordinate(...free)}: woda, nowe położenie`);
+  await page.keyboard.press("Enter");
+  model.moveShip(single, [free]);
+  await expect(announcement).toHaveText(`Statek przeniesiony: ${coordinate(...free)}.`);
+  await expect(cell(free)).toBeFocused();
+  expect(await ships()).toEqual(model.ships.flatMap(names).sort());
+
+  // The battle keeps the arranged fleet and locks it.
+  await page.locator("#start").click();
+  await expect(board.locator(".cell:enabled")).toHaveCount(0);
+  await expect(hint).toBeHidden();
+  await expect(page.locator(".legend > span:visible")).toHaveCount(4);
+  expect(await ships()).toEqual(model.ships.flatMap(names).sort());
+  expect(errors).toEqual([]);
+});
+
+test("a refused position stays marked after a tap", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "pl-PL",
+  });
+  const page = await context.newPage();
+  const errors = await prepare(page);
+  const model = new Board(seededFleets()[0]);
+  const board = page.locator("#player-board");
+  const cell = ([row, col]) => board.getByRole("button", { name: new RegExp(`^${coordinate(row, col)}: `) });
+  const single = model.ships.findIndex(ship => ship.length === 1);
+  const blocked = [...Array(100).keys()].map(i => [Math.floor(i / 10), i % 10])
+    .find(([row, col]) => !model.cells[row][col].ship && !model.canPlace(single, [[row, col]]));
+  // A tap selects without drawing a preview: there is no hover to ask for one.
+  const long = model.ships[0];
+  await cell(long[0]).tap();
+  await expect(board.locator(".selected-ship")).toHaveCount(long.length);
+  await expect(board.locator(".placement-preview")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await cell(model.ships[single][0]).tap();
+  await expect(board.locator(".selected-ship")).toHaveCount(1);
+  await cell(blocked).tap();
+  await expect(page.locator("#placement-hint")).toHaveText("Tu się nie zmieści. Statki nie mogą się stykać.");
+  await expect(board.locator(".placement-invalid")).toHaveCount(1);
+  const free = [...Array(100).keys()].map(i => [Math.floor(i / 10), i % 10])
+    .find(square => String(square) !== String(model.ships[single][0]) && model.canPlace(single, [square]));
+  await cell(free).tap();
+  await expect(page.locator("#placement-hint")).toHaveText(`Statek przeniesiony: ${coordinate(...free)}.`);
+  await expect(board.locator(".ship-hover, .placement-preview")).toHaveCount(0);
+  await cell(free).tap();
+  await page.locator("#shuffle").tap();
+  await expect(board.locator(".selected-ship, .placement-preview")).toHaveCount(0);
+  await expect(page.locator("#placement-hint")).toHaveText(
+    "Wybierz statek i wskaż nowe pole. Ponowny wybór obraca statek.");
+  expect(errors).toEqual([]);
+  await context.close();
+});

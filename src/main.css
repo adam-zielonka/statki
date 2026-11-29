@@ -305,6 +305,15 @@ h2 { margin-bottom: 0; font-size: 29px; font-weight: 700; line-height: 1.15; }
   transform: rotate(-3deg);
 }
 .turn-mark[data-state="under-attack"] { color: var(--red); }
+/* After the battle the attack mark's place above the enemy board holds the player's score. */
+.result-stats {
+  margin: 0;
+  color: var(--ink);
+  font: 600 22px/1.1 var(--hand);
+  text-align: right;
+  text-wrap: balance;
+  transform: rotate(-2deg);
+}
 .turn-mark::after {
   content: "";
   position: absolute;
@@ -459,7 +468,21 @@ h2 { margin-bottom: 0; font-size: 29px; font-weight: 700; line-height: 1.15; }
 }
 .cell.last-shot::before { content: ""; }
 @media (hover: hover) and (pointer: fine) {
-  .cell[aria-disabled="false"]:hover::before { content: ""; }
+  #enemy-board .cell[aria-disabled="false"]:hover::before { content: ""; }
+}
+/* Arranging the fleet: pencil hatching marks the chosen ship and where it would go. */
+.cell:is(.selected-ship, .ship-hover, .placement-preview) {
+  background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 7px);
+}
+.cell.ship-hover { --hatch: #315b9126; }
+.cell.selected-ship { --hatch: #315b9180; }
+.cell.placement-preview { --hatch: #326b52b0; }
+/* A refused position is cross-hatched, so it does not depend on telling red from green. */
+.cell.placement-invalid {
+  --hatch: #b34451b0;
+  background:
+    repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px);
 }
 .sea-footer {
   height: var(--square);
@@ -532,6 +555,9 @@ h2 { margin-bottom: 0; font-size: 29px; font-weight: 700; line-height: 1.15; }
   pointer-events: none;
 }
 .legend-miss { color: var(--pen); }
+.legend.arranging > span:not(:first-child, .placement-hint) { display: none; }
+.placement-hint { font-weight: 500; text-align: center; text-wrap: balance; }
+.placement-hint[data-state="error"] { color: var(--red); }
 .legend-hit { color: var(--red); }
 .legend i.pen-cross { font-size: 0; }
 
@@ -716,6 +742,12 @@ html:has(dialog[open]) { overflow: hidden; }
     pointer-events: none;
   }
 }
+/* Side by side, the right end of the enemy heading lies under the centred result card,
+   so the score moves next to the opponent's name note. */
+@media (min-width: 721px) {
+  .enemy-panel .sea-controls:has(> .result-stats:not([hidden])) { margin-right: auto; }
+  .result-stats { text-align: left; }
+}
 @media (max-width: 1000px) {
   #app { --sheet-padding: 24px; }
   h1 { font-size: 48px; }
@@ -732,8 +764,11 @@ html:has(dialog[open]) { overflow: hidden; }
   }
   .masthead-center { height: 44px; }
   h1 { font-size: 40px; padding: 0 4px; }
-  .result-note { padding: 12px 20px; }
-  .result-note h1 { font-size: 34px; }
+  /* A compact result card leaves the opponent's name note readable. */
+  .result-note { top: -10px; gap: 2px; padding: 6px 14px 8px; }
+  .result-note h1 { font-size: 30px; }
+  .result-note .pen-button { padding: 4px 8px; font-size: 20px; white-space: nowrap; }
+  .result-stats { font-size: 19px; }
   .masthead .masthead-button {
     width: 44px;
     height: 44px;
@@ -778,4 +813,7 @@ html:has(dialog[open]) { overflow: hidden; }
     background: CanvasText;
   }
   .mini-ship.lost i::before { background: GrayText; }
+  .cell:is(.selected-ship, .placement-preview) { outline: 2px dashed CanvasText; outline-offset: -5px; }
+  .cell.placement-invalid { outline-style: dotted; }
+  .cell:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; }
 }

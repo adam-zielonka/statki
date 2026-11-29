@@ -45,6 +45,13 @@ export class Game {
     this.emit();
   }
 
+  // Move or turn one of the player's ships before the battle; false when the position is illegal.
+  placeShip(index, parts) {
+    if (this.phase !== "setup" || !this.player.moveShip(index, parts)) return false;
+    this.emit();
+    return true;
+  }
+
   selectOpponent(strategy) {
     if (this.phase !== "setup") return;
     this.strategy = strategy;

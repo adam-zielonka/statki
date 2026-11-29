@@ -9,10 +9,12 @@
   pointer-events: none;
 }
 .battle-effects path { stroke-linecap: round; stroke-linejoin: round; }
+/* The effects play for about ten seconds and then rest on a still frame: endless SVG animation
+   keeps a phone busy. The fractional counts stop the smoke and bursts while they are visible. */
 .drawn-flame {
   transform-box: fill-box;
   transform-origin: 50% 95%;
-  animation: flame-flicker 1.15s ease-in-out var(--flame-delay) infinite alternate;
+  animation: flame-flicker 1.15s ease-in-out var(--flame-delay) 10 alternate forwards;
 }
 .flame-outer { fill: #f5b34cbb; stroke: #be583d; stroke-width: 4; }
 .flame-inner { fill: #fff1a6dd; stroke: #d88b31; stroke-width: 3; }
@@ -22,7 +24,7 @@
   stroke: #7a7b79;
   stroke-width: 3;
   opacity: .35;
-  animation: smoke-drift 3.8s ease-out var(--effect-delay) infinite;
+  animation: smoke-drift 3.8s ease-out var(--effect-delay) 2.25 forwards;
 }
 .ship-firework { --spark-color: #9c752b; --spark-accent: #71528a; }
 .ship-firework[data-color="1"] { --spark-color: #315b91; --spark-accent: #b34451; }
@@ -33,12 +35,12 @@
   stroke: var(--spark-color);
   stroke-width: 3;
   stroke-dasharray: 18 82;
-  animation: firework-launch 3.4s ease-out var(--effect-delay) infinite;
+  animation: firework-launch 3.4s ease-out var(--effect-delay) 2.6 forwards;
 }
 .firework-burst {
   transform-box: fill-box;
   transform-origin: center;
-  animation: firework-bloom 3.4s ease-out var(--effect-delay) infinite;
+  animation: firework-bloom 3.4s ease-out var(--effect-delay) 2.6 forwards;
 }
 .burst-ray, .burst-confetti { fill: none; stroke: var(--spark-color); stroke-width: 4; }
 .burst-ray.ray-1 { stroke: var(--spark-accent); }

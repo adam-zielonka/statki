@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Board, FLEET } from "../src/engine/board.js";
+import { Board, FLEET, movedParts, rotatedParts } from "../src/engine/board.js";
 import { OPPONENTS, chooseShot } from "../src/engine/ai.js";
 import { Game } from "../src/engine/game.js";
 import { generateShips } from "../src/utils.js";
@@ -102,14 +102,14 @@ test("the AI view hides all ship coordinates and is detached from the board", ()
 });
 
 for (const strategy of ["hunter", "parity", "sonar"]) {
-  test(`${strategy} continues a line and forgets sunk ships`, () => {
+  test(`${strategy} pursues hits and forgets sunk ships`, () => {
     const board = new Board([["A1", "A2", "A3"], ["J10"]]);
     board.shoot(0, 0);
     board.shoot(0, 1);
-    assert.deepEqual(
-      chooseShot(board.knowledge(), strategy, () => 0),
-      [0, 2],
-    );
+    const around = new Set();
+    for (let step = 0; step < 20; step++) around.add(String(chooseShot(board.knowledge(), strategy, () => step / 20)));
+    // Ada and Lena follow the line of two hits; Hugo tries every square around them.
+    assert.deepEqual([...around].sort(), strategy === "hunter" ? ["0,2", "1,0", "1,1"] : ["0,2"]);
     board.shoot(0, 2);
     const [r, c] = chooseShot(board.knowledge(), strategy, () => 0);
     assert.equal(board.cells[r][c].state, "unknown");
@@ -151,20 +151,21 @@ function shotsToWin(strategy, fleet, rng) {
   return shots;
 }
 
-test("opponents keep their order of strength on the same fleets", () => {
+test("each opponent needs fewer shots than the previous one on the same fleets", () => {
+  const fleets = 120;
   const mean = (strategy) => {
     let total = 0;
-    for (let sample = 0; sample < 30; sample++) {
+    for (let sample = 0; sample < fleets; sample++) {
       total += shotsToWin(strategy, generateShips(random(sample + 500)), random(sample + 900));
     }
-    return total / 30;
+    return total / fleets;
   };
-  const [felek, hugo, lena] = ["random", "hunter", "sonar"].map(mean);
-  // Felek trails by about 17 shots. Hugo and Lena differ by about 3 over many games,
-  // which is within the noise of 30 fleets, so only a clear regression of Lena fails.
+  const [felek, hugo, ada, lena] = OPPONENTS.map(({ id }) => mean(id));
+  // Over 1000 fleets: Felek 75.1, Hugo 62.3, Ada 57.0 and Lena 54.6 shots, each gap ±0.3.
+  // These 120 fleets give 75.0, 62.3, 57.2 and 54.7; the margins leave room for the noise.
   assert.ok(felek > hugo + 8, `Felek ${felek}, Hugo ${hugo}`);
-  assert.ok(felek > lena + 8, `Felek ${felek}, Lena ${lena}`);
-  assert.ok(lena < hugo + 3, `Hugo ${hugo}, Lena ${lena}`);
+  assert.ok(hugo > ada + 2.5, `Hugo ${hugo}, Ada ${ada}`);
+  assert.ok(ada > lena + 1, `Ada ${ada}, Lena ${lena}`);
 });
 
 for (const { id } of OPPONENTS) {
@@ -197,6 +198,47 @@ for (const { id } of OPPONENTS) {
     }
   });
 }
+
+test("ships move and turn only to legal squares", () => {
+  const board = new Board([["A1", "A2", "A3"], ["C1"], ["J10"]]);
+  assert.deepEqual(movedParts(board.ships[0], 1, [4, 9]), [[4, 7], [4, 8], [4, 9]]);
+  assert.deepEqual(movedParts(board.ships[0], 0, [4, 0]), [[4, 0], [4, 1], [4, 2]]);
+  // Turning about the middle square would leave the board, so the ship turns about the next nearest one.
+  assert.deepEqual(rotatedParts(board.ships[0], [0, 1]), [[[0, 1], [1, 1], [2, 1]]]);
+  assert.deepEqual(rotatedParts(board.ships[1], [2, 0]), []);
+  assert.equal(board.canPlace(0, [[0, 1], [1, 1], [2, 1]]), false, "touches C1 diagonally");
+  assert.equal(board.canPlace(0, [[0, 0], [0, 2], [0, 4]]), false, "not straight");
+  assert.equal(board.canPlace(0, [[9, 7], [9, 8], [9, 9]]), false, "overlaps J10");
+  assert.equal(board.canPlace(0, [[0, 8], [0, 9], [0, 10]]), false, "off the board");
+  assert.equal(board.canPlace(1, [[4, 4], [4, 5]]), false, "wrong length");
+  assert.equal(board.moveShip(0, [[5, 3], [6, 3], [7, 3]]), true);
+  assert.deepEqual(board.ships[0], [[5, 3], [6, 3], [7, 3]]);
+  assert.equal(board.cells[0][0].ship, false);
+  assert.equal(board.cells[6][3].ship, true);
+  assert.equal(board.cells.flat().filter((cell) => cell.ship).length, 5);
+  // A ship may overlap its own previous squares.
+  assert.equal(board.moveShip(0, [[6, 3], [7, 3], [8, 3]]), true);
+});
+
+test("the fleet can be arranged only before the battle", () => {
+  const game = new Game(scheduler());
+  const board = game.player,
+    [ship] = board.ships;
+  const free = Array.from({ length: 100 }, (_, i) => [Math.floor(i / 10), i % 10])
+    .map(([row, col]) => movedParts(ship, 0, [row, col]))
+    .find((parts) => board.canPlace(0, parts) && String(parts) !== String(ship));
+  let updates = 0;
+  game.listeners.add(() => updates++);
+  assert.equal(game.placeShip(0, [[0, 0], [5, 5], [9, 9], [2, 2]]), false);
+  assert.equal(updates, 0);
+  assert.equal(game.placeShip(0, free), true);
+  assert.equal(updates, 1);
+  assert.equal(game.player, board, "the same board keeps its keyboard position");
+  assert.deepEqual(board.ships[0], free);
+  game.start();
+  assert.equal(game.placeShip(0, ship), false);
+  assert.deepEqual(board.ships[0], free);
+});
 
 test("setup blocks shots and changing an active fleet or opponent is forbidden", () => {
   const game = new Game();

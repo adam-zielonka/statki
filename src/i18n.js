@@ -1,10 +1,10 @@
 /* eslint max-len: ["warn", { "code": 120, "ignoreStrings": true }] */
 export const translations = {
-  "Wygrałeś": "You won",
-  "Przegrałeś": "You lost",
+  "Wygrana": "You won",
+  "Przegrana": "You lost",
   Ja: "Me",
   "Atakujesz": "You’re attacking",
-  "Jesteś atakowany": "You’re under attack",
+  "Pod ostrzałem": "You’re under attack",
   "statki": "battleship",
   "Zamknij": "Close",
   "Ustawienia": "Settings",
@@ -34,8 +34,8 @@ export const translations = {
   "<i class=\"legend-miss\">·</i>Pudło": "<i class=\"legend-miss\">·</i>Miss",
   "<i class=\"legend-hit pen-cross\">×</i>Trafienie": "<i class=\"legend-hit pen-cross\">×</i>Hit",
   "<i class=\"legend-sunk pen-cross\">×</i>Zatopiony": "<i class=\"legend-sunk pen-cross\">×</i>Sunk",
-  "<strong>Przygotuj flotę.</strong> Masz 10 statków i 20 masztów. Losuj ustawienie do woli przed startem.":
-    "<strong>Prepare your fleet.</strong> You have 10 ships occupying 20 squares. Shuffle as often as you like before starting.",
+  "<strong>Przygotuj flotę.</strong> Masz 10 statków i 20 masztów. Wybierz statek i wskaż mu nowe pole, a ponownym wyborem obróć go. Możesz też losować ustawienie.":
+    "<strong>Prepare your fleet.</strong> You have 10 ships occupying 20 squares. Select a ship and choose a new square for it; select it again to rotate it. You can also shuffle the fleet.",
   "<strong>Wybierz pole rywala.</strong> Trafienie daje kolejny strzał. Pudło przekazuje turę przeciwnikowi.":
     "<strong>Choose an enemy square.</strong> A hit gives you another shot. A miss passes the turn to your opponent.",
   "<strong>Zatop całą flotę.</strong> Statki są proste i nie stykają się. Wodę wokół zatopionego oznaczymy za Ciebie.":
@@ -44,8 +44,8 @@ export const translations = {
   "Strzela losowo. Lubi niespodzianki i daje Ci czas na znalezienie własnej taktyki.":
     "Fires at random. Enjoys surprises and gives you time to find your own tactics.",
   Łowca: "Hunter",
-  "Szuka losowo, ale po trafieniu sprawdza sąsiadów i podąża wzdłuż statku.":
-    "Searches at random, then checks neighboring squares after a hit and follows the ship.",
+  "Szuka losowo, a po trafieniu ostrzeliwuje sąsiednie pola, nie zważając na linię statku.":
+    "Searches at random and fires at the squares next to a hit, without following the ship’s line.",
   Strategini: "Strategist",
   "Szuka w szachownicę i dobija trafione statki. Nie pomija też pojedynczych masztów.":
     "Searches in a checkerboard pattern and finishes off damaged ships. Single-square ships are covered too.",
@@ -56,7 +56,9 @@ export const translations = {
   pływa: "afloat",
   zatopiony: "sunk",
   "Zwycięstwo! Morze jest Twoje.": "Victory! The sea is yours.",
-  "{name} wygrywa tę bitwę": "{name} wins this battle",
+  "{name} wygrywa tę bitwę.": "{name} wins this battle.",
+  "Twoje strzały: {shots}, celność: {accuracy}%": "Your shots: {shots}, accuracy: {accuracy}%",
+  "Twoje strzały: {shots}, zatopione: {sunk}/{total}": "Your shots: {shots}, ships sunk: {sunk}/{total}",
   "Twój strzał w {coordinate}: {result}.": "Your shot at {coordinate}: {result}.",
   "{name} strzela w {coordinate}: {result}.": "{name} fires at {coordinate}: {result}.",
   "Twój ruch.": "Your turn.",
@@ -68,6 +70,21 @@ export const translations = {
   "woda przy zatopionym statku": "water around a sunk ship",
   trafiony: "hit",
   statek: "ship",
+  "wybrany statek": "selected ship",
+  woda: "water",
+  "nowe położenie": "new position",
+  "tu się nie zmieści": "doesn’t fit here",
+  "Wybierz statek i wskaż nowe pole. Ponowny wybór obraca statek.":
+    "Select a ship, then a new square. Select it again to rotate.",
+  "Wybrano statek {length}-masztowy. Wskaż nowe pole albo wybierz go ponownie, aby obrócić.":
+    "{length}-square ship selected. Choose a new square, or select it again to rotate.",
+  "Wybrano statek 1-masztowy. Wskaż nowe pole.": "1-square ship selected. Choose a new square.",
+  "Statek przeniesiony: {squares}.": "Ship moved: {squares}.",
+  "Statek obrócony: {squares}.": "Ship rotated: {squares}.",
+  "Tu się nie zmieści. Statki nie mogą się stykać.": "It doesn’t fit here. Ships can’t touch.",
+  "Brak miejsca na obrót. Statki nie mogą się stykać.": "No room to rotate. Ships can’t touch.",
+  "Najpierw wybierz statek.": "Select a ship first.",
+  "Wybór anulowany.": "Selection cleared.",
   Język: "Language",
 };
 export const PAGE_TITLE = "Statki — bitwa na spokojnych wodach";

@@ -19,7 +19,8 @@ are reviewed separately.
 `pnpm lint` checks the whole repository, including tests and configuration.
 
 Engine tests cover complete matches, legal targeting, fleet integrity, hidden information, pace changes,
-restart cancellation and the opponents' order of strength on seeded fleets. `generateShips(random)`
+restart cancellation, moving and turning ships before the battle, and the opponents' order of strength
+on 120 seeded fleets (each opponent needs fewer shots than the previous one). `generateShips(random)`
 accepts a seeded generator for reproducible fleets. The i18n tests fail when an interface text has no
 English translation, when a translation drops a placeholder, or when the dictionary keeps an unused entry;
 write every `t()` argument as a string literal or add its catalogue to `tests/i18n.test.js`.

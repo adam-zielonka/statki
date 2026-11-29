@@ -33,7 +33,7 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
         });
         expect(binding.image).toContain("notebook-ring.svg");
         expect(binding.bottom).toBeLessThan(coverage.viewportHeight);
-        const legendItems = await page.locator(".legend > span").all();
+        const legendItems = await page.locator(".legend > span:visible").all();
         expect(coverage.marginSize).toBe("100% 1px");
         const bottomOffset = coverage.marginY.match(/^calc\(100% - ([\d.]+)px\)$/);
         expect(bottomOffset).toBeTruthy();
@@ -176,6 +176,7 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
     await expect(page.locator("#opponent-setup")).toBeHidden();
     await expect(page.locator("#enemy-board")).toBeVisible();
     await expect(page.locator("#shuffle")).toBeHidden();
+    await expect(page.locator("#placement-hint")).toBeHidden();
     await fits();
     await page.locator("#rules-open").click();
     await expect(page.getByRole("dialog", { name: "How to play", exact: true })).toBeVisible();

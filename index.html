@@ -66,6 +66,7 @@
                     <span id="start-label">Rozpocznij bitwę</span>
                   </button>
                   <span id="enemy-status" class="board-status" data-state="idle" hidden></span>
+                  <p id="result-stats" class="result-stats" hidden></p>
                 </div>
               </div>
               <div class="board-stage">
@@ -125,7 +126,8 @@
             <span><i class="legend-ship"></i>Twój statek</span
             ><span><i class="legend-miss">·</i>Pudło</span
             ><span><i class="legend-hit pen-cross">×</i>Trafienie</span
-            ><span><i class="legend-sunk pen-cross">×</i>Zatopiony</span>
+            ><span><i class="legend-sunk pen-cross">×</i>Zatopiony</span
+            ><span id="placement-hint" class="placement-hint" hidden></span>
           </div>
         </section>
 
@@ -141,7 +143,8 @@
             <ol>
               <li>
                 <strong>Przygotuj flotę.</strong> Masz 10 statków i 20 masztów.
-                Losuj ustawienie do woli przed startem.
+                Wybierz statek i wskaż mu nowe pole, a ponownym wyborem obróć go.
+                Możesz też losować ustawienie.
               </li>
               <li>
                 <strong>Wybierz pole rywala.</strong> Trafienie daje kolejny

@@ -11,7 +11,7 @@ export const OPPONENTS = [
     name: "Hugo",
     role: "Łowca",
     description:
-      "Szuka losowo, ale po trafieniu sprawdza sąsiadów i podąża wzdłuż statku.",
+      "Szuka losowo, a po trafieniu ostrzeliwuje sąsiednie pola, nie zważając na linię statku.",
   },
   {
     id: "parity",
@@ -39,7 +39,8 @@ function candidates(cells) {
   );
 }
 
-function targets(cells) {
+// Unknown squares next to hits. Following the line of two hits is what separates Ada from Hugo.
+function targets(cells, followLine) {
   const hits = cells.flatMap((line, row) =>
     line.flatMap((state, col) => (state === "hit" ? [[row, col]] : [])),
   );
@@ -54,7 +55,7 @@ function targets(cells) {
       const r = row + dr,
         c = col + dc;
       if (cells[r]?.[c] !== "unknown") continue;
-      const score = cells[row - dr]?.[col - dc] === "hit" ? 5 : 1;
+      const score = followLine && cells[row - dr]?.[col - dc] === "hit" ? 5 : 1;
       const key = `${r},${c}`;
       scores.set(key, (scores.get(key) ?? 0) + score);
     }
@@ -117,7 +118,7 @@ export function chooseShot(
   const available = candidates(cells);
   if (!available.length) return null;
   if (strategy === "random") return pick(available, random);
-  const pursuit = targets(cells);
+  const pursuit = targets(cells, strategy !== "hunter");
   if (strategy === "sonar")
     return density(
       cells,
