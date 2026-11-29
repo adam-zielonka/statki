@@ -125,7 +125,8 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
               );
             }));
           });
-          expect(Math.max(...geometry), `${board}: square cells must align with the card's graph paper`).toBeLessThan(0.2);
+          expect(Math.max(...geometry), `${board}: square cells must align with the card's graph paper`)
+            .toBeLessThan(0.2);
         }
       }
       const mast = await page.locator("#player-fleet .mini-ship i").first().boundingBox();
@@ -143,7 +144,9 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
     await expect(page.locator(".command-bar, #pause, .log-panel, footer, details, .brand-dot")).toHaveCount(0);
     await expect(page.locator("#rules-dialog, #settings-dialog")).toHaveCount(2);
     await expect(page.locator("#enemy-board")).toBeVisible();
-    await expect(page.locator("#enemy-board button:enabled")).toHaveCount(0);
+    await expect(page.locator("#enemy-board .cell[aria-disabled=\"false\"]")).toHaveCount(0);
+    // The opponent picker covers the board, so its cells stay out of the accessibility tree.
+    await expect(page.locator("#enemy-board")).toHaveJSProperty("inert", true);
     await page.locator(".opponent[data-id=\"sonar\"]").click();
     await expect(page.locator("#enemy-title")).toHaveText("Lena");
     await expect(page.locator("#player-title")).toHaveText("Ja");
@@ -160,7 +163,7 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
     await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     await page.locator(".settings .dialog-close").focus();
     await page.keyboard.press("Tab");
-    await expect(page.locator('[data-delay="1200"]')).toBeFocused();
+    await expect(page.locator("[data-delay=\"1200\"]")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(page.locator(".settings .dialog-close")).toBeFocused();
     // A modal keeps the background inert, including programmatic focus attempts.
@@ -196,7 +199,7 @@ for (const [width, height] of [[320, 844], [390, 844], [844, 390], [1280, 720], 
     await page.locator("[data-language=\"pl\"]").click();
     await fits();
     await page.keyboard.press("Escape");
-    await page.locator("#enemy-board button:enabled").first().focus();
+    await page.locator("#enemy-board .cell[aria-disabled=\"false\"]").first().focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("#enemy-board .miss, #enemy-board .hit, #enemy-board .sunk")).toHaveCount(1);
     await page.locator("#settings-open").click();

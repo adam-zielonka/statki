@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fffef9" />
+    <meta name="color-scheme" content="only light" />
     <meta
       name="description"
       content="Klasyczna bitwa morska. Wybierz rywala, przygotuj flotę i odkryj swoją zwycięską taktykę."
@@ -83,6 +84,7 @@
                 <div
                   id="enemy-fleet"
                   class="fleet"
+                  role="group"
                   aria-label="Flota przeciwnika"
                 ></div>
               </div>
@@ -113,12 +115,13 @@
                 <div
                   id="player-fleet"
                   class="fleet"
+                  role="group"
                   aria-label="Twoja flota"
                 ></div>
               </div>
             </section>
           </div>
-          <div class="legend" aria-label="Legenda planszy">
+          <div class="legend" role="group" aria-label="Legenda planszy">
             <span><i class="legend-ship"></i>Twój statek</span
             ><span><i class="legend-miss">·</i>Pudło</span
             ><span><i class="legend-hit pen-cross">×</i>Trafienie</span

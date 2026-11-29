@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Board, FLEET } from "../src/engine/board.js";
 import { OPPONENTS, chooseShot } from "../src/engine/ai.js";
 import { Game } from "../src/engine/game.js";
+import { generateShips } from "../src/utils.js";
 
 function random(seed = 234) {
   return () => {
@@ -38,7 +39,7 @@ function miss(game) {
 
 test("generated fleets contain all 20 masts, straight ships and no touching neighbors", () => {
   for (let sample = 0; sample < 100; sample++) {
-    const board = new Board();
+    const board = new Board(generateShips(random(sample + 1000)));
     assert.deepEqual(board.remaining, FLEET);
     const occupied = board.ships.flat().map(([r, c]) => `${r},${c}`);
     assert.equal(new Set(occupied).size, 20);
@@ -116,10 +117,17 @@ for (const strategy of ["hunter", "parity", "sonar"]) {
   });
 }
 
+test("generated fleets are reproducible from a seed", () => {
+  assert.deepEqual(generateShips(random(7)), generateShips(random(7)));
+  assert.notDeepEqual(generateShips(random(7)), generateShips(random(8)));
+});
+
 test("Ada uses parity to search for long ships and can find the final singleton", () => {
   const board = new Board([["A1", "A2"], ["J9"]]);
-  const [r, c] = chooseShot(board.knowledge(), "parity", () => 0.4);
-  assert.equal((r + c) % 2, 0);
+  for (let step = 0; step < 50; step++) {
+    const [r, c] = chooseShot(board.knowledge(), "parity", () => step / 50);
+    assert.equal((r + c) % 2, 0);
+  }
   board.shoot(0, 0);
   board.shoot(0, 1);
   for (const row of board.cells)
@@ -133,10 +141,36 @@ test("Lena favors fields with more possible ship placements", () => {
   assert.ok(r >= 3 && r <= 6 && c >= 3 && c <= 6);
 });
 
+function shotsToWin(strategy, fleet, rng) {
+  const board = new Board(fleet);
+  let shots = 0;
+  while (board.remaining.length) {
+    board.shoot(...chooseShot(board.knowledge(), strategy, rng));
+    shots++;
+  }
+  return shots;
+}
+
+test("opponents keep their order of strength on the same fleets", () => {
+  const mean = (strategy) => {
+    let total = 0;
+    for (let sample = 0; sample < 30; sample++) {
+      total += shotsToWin(strategy, generateShips(random(sample + 500)), random(sample + 900));
+    }
+    return total / 30;
+  };
+  const [felek, hugo, lena] = ["random", "hunter", "sonar"].map(mean);
+  // Felek trails by about 17 shots. Hugo and Lena differ by about 3 over many games,
+  // which is within the noise of 30 fleets, so only a clear regression of Lena fails.
+  assert.ok(felek > hugo + 8, `Felek ${felek}, Hugo ${hugo}`);
+  assert.ok(felek > lena + 8, `Felek ${felek}, Lena ${lena}`);
+  assert.ok(lena < hugo + 3, `Hugo ${hugo}, Lena ${lena}`);
+});
+
 for (const { id } of OPPONENTS) {
   test(`${id} completes 12 fleets without repeated or illegal shots`, () => {
     for (let sample = 0; sample < 12; sample++) {
-      const board = new Board(),
+      const board = new Board(generateShips(random(sample + 100))),
         rng = random(sample + 1);
       let shots = 0;
       while (board.remaining.length) {
@@ -218,6 +252,33 @@ test("queueing an enemy turn repeatedly schedules only one shot", () => {
   assert.equal(game.shots.enemy, 1);
   game.newGame();
   assert.equal(clock.pending.size, 0);
+});
+
+test("long streaks keep each side's last shot available", () => {
+  const clock = scheduler(),
+    game = new Game(clock);
+  game.player = new Board([["A1", "A2", "A3", "A4"], ["C1", "C2", "C3"], ["E1", "E2"], ["J10"]]);
+  game.enemy = new Board([["J10"]]);
+  game.start();
+  game.fire(0, 0);
+  for (const [row, col] of [[0, 0], [0, 1], [0, 2], [0, 3], [2, 0], [2, 1], [2, 2], [4, 0], [4, 1]]) {
+    assert.ok(game.fire(row, col, "enemy").hit);
+  }
+  assert.equal(game.history.length, 10);
+  assert.deepEqual(
+    game.history.find((shot) => shot.actor === "player"),
+    { hit: false, sunk: 0, won: false, row: 0, col: 0, actor: "player", coordinate: "A1" },
+  );
+});
+
+test("re-selecting the current pace keeps the pending enemy shot", () => {
+  const clock = scheduler(),
+    game = new Game(clock);
+  game.start();
+  miss(game);
+  const [pending] = clock.pending.keys();
+  game.setDelay(game.delay);
+  assert.deepEqual([...clock.pending.keys()], [pending]);
 });
 
 test("winning ends the game and blocks every subsequent shot", () => {

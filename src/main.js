@@ -1,11 +1,32 @@
 import { t, language, setLanguage, subscribe } from "./i18n.js";
-import { staticText } from "./static-translations.js";
+import { cellLabels, staticText } from "./static-translations.js";
 import { createBoard } from "./components/board.js";
 import { Game } from "./engine/game.js";
 import { OPPONENTS } from "./engine/ai.js";
 import { FLEET } from "./engine/board.js";
 
-const game = new Game();
+// Preferences are a convenience: blocked or invalid storage falls back to the defaults.
+const preferences = {
+  read(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* The choice still applies to this visit. */
+    }
+  },
+};
+const paces = [...document.querySelectorAll("[data-delay]")].map((button) => Number(button.dataset.delay));
+const savedPace = Number(preferences.read("statki-pace"));
+const game = new Game(paces.includes(savedPace) ? { delay: savedPace } : {});
+const savedOpponent = preferences.read("statki-opponent");
+if (OPPONENTS.some((item) => item.id === savedOpponent)) game.selectOpponent(savedOpponent);
 const $ = (id) => document.getElementById(id);
 const updateEnemy = createBoard($("enemy-board"), (row, col) =>
   game.fire(row, col),
@@ -17,7 +38,10 @@ for (const opponent of OPPONENTS) {
   button.className = "opponent";
   button.dataset.id = opponent.id;
   button.setAttribute("aria-pressed", "false");
-  button.addEventListener("click", () => game.selectOpponent(opponent.id));
+  button.addEventListener("click", () => {
+    game.selectOpponent(opponent.id);
+    if (game.strategy === opponent.id) preferences.write("statki-opponent", opponent.id);
+  });
   $("opponents").append(button);
 }
 
@@ -27,16 +51,16 @@ function fleet(id, board) {
     const index = counts.indexOf(length),
       alive = index !== -1;
     if (alive) counts.splice(index, 1);
-    const label = t("{length} {size}: {state}", {
+    const label = t("Statek {length}-masztowy: {state}", {
       length,
-      size: length === 1 ? t("maszt") : t("maszty"),
-      state: t(alive ? t("pływa") : t("zatopiony")),
+      state: alive ? t("pływa") : t("zatopiony"),
     });
-    return `<span class="mini-ship ${alive ? "" : "lost"}" aria-label="${label}">
+    return `<span class="mini-ship ${alive ? "" : "lost"}" role="img" aria-label="${label}">
       ${"<i></i>".repeat(length)}</span>`;
   }).join("");
 }
 
+let previousPhase = game.phase;
 function update() {
   const opponent = OPPONENTS.find((item) => item.id === game.strategy);
   const setup = game.phase === "setup",
@@ -44,7 +68,7 @@ function update() {
   const yourTurn = game.turn === "player";
   const activeTurn = game.phase === "playing";
   const turnState = yourTurn ? "attacking" : "under-attack";
-  const turnLabel = t(yourTurn ? "Atakujesz" : "Jesteś atakowany");
+  const turnLabel = yourTurn ? t("Atakujesz") : t("Jesteś atakowany");
   for (const actor of ["player", "enemy"]) {
     const status = $(`${actor}-status`);
     const target = activeTurn && actor === (yourTurn ? "enemy" : "player");
@@ -58,27 +82,38 @@ function update() {
   resultCard.classList.toggle("result-note", over);
   resultCard.classList.toggle("notebook-scrap", over);
   resultCard.dataset.result = over ? game.winner === "player" ? "win" : "loss" : "";
-  title.textContent = t(over ? game.winner === "player" ? "Wygrałeś" : "Przegrałeś" : "statki");
+  title.textContent = over ? game.winner === "player" ? t("Wygrałeś") : t("Przegrałeś") : t("statki");
   const replay = $("replay");
   replay.hidden = !over;
   const latest = game.history[0];
-  const turn = t(yourTurn ? "Twój ruch." : "Ruch przeciwnika.");
-  const result = latest
-    ? `${latest.coordinate}: ${t(latest.sunk ? "Zatopiony" : latest.hit ? "Trafiony" : "Pudło")}. `
-    : "";
+  const turn = yourTurn ? t("Twój ruch.") : t("Ruch przeciwnika.");
+  let result = "";
+  if (latest) {
+    // Name the shooter: the same coordinate exists on both boards.
+    const shot = {
+      name: opponent.name,
+      coordinate: latest.coordinate,
+      result: t(cellLabels[latest.sunk ? "sunk" : latest.hit ? "hit" : "miss"]),
+    };
+    result = latest.actor === "player"
+      ? t("Twój strzał w {coordinate}: {result}.", shot)
+      : t("{name} strzela w {coordinate}: {result}.", shot);
+  }
   const announcement = setup
     ? t("Wybierz rywala i ustaw flotę. Zaczynasz Ty.")
     : over
       ? game.winner === "player"
         ? t("Zwycięstwo! Morze jest Twoje.")
         : t("{name} wygrywa tę bitwę", { name: opponent.name })
-      : result + turn;
+      : `${result} ${turn}`;
   if ($("game-announcement").textContent !== announcement) {
     $("game-announcement").textContent = announcement;
   }
   $("start").hidden = !setup;
   $("shuffle").hidden = !setup;
   $("opponent-setup").hidden = !setup;
+  // The opponent picker covers the enemy board before the battle.
+  $("enemy-board").inert = setup;
   $("selected-opponent-description").textContent = t(opponent.description);
   for (const button of document.querySelectorAll("[data-delay]")) {
     button.setAttribute("aria-pressed", String(Number(button.dataset.delay) === game.delay));
@@ -103,6 +138,7 @@ function update() {
   $("enemy-title").textContent = opponent.name;
   $("enemy-title").dataset.opponent = opponent.id;
   updateEnemy(game.enemy, {
+    active: activeTurn,
     finished: over,
     winner: game.winner === "enemy",
     interactive: activeTurn && yourTurn,
@@ -117,11 +153,37 @@ function update() {
   });
   fleet("enemy-fleet", game.enemy);
   fleet("player-fleet", game.player);
+  if (previousPhase === "playing" && over && !document.querySelector("dialog[open]")) {
+    const focused = document.activeElement;
+    // Cells are disabled now; keep keyboard focus next to the result instead of losing it.
+    if (!focused || focused === document.body || focused.closest(".sea-grid")) replay.focus({ preventScroll: true });
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultCard.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  }
+  previousPhase = game.phase;
 }
 
 for (const name of ["rules", "settings"]) {
   const dialog = $(`${name}-dialog`);
-  $(`${name}-open`).addEventListener("click", () => dialog.showModal());
+  let announced = "";
+  $(`${name}-open`).addEventListener("click", () => {
+    announced = $("game-announcement").textContent;
+    // The scroll lock hides a classic scrollbar; keep its gutter so the boards do not shift.
+    const root = document.documentElement;
+    root.style.scrollbarGutter = innerWidth > root.clientWidth ? "stable" : "";
+    dialog.showModal();
+  });
+  // A modal makes the live region inert, so repeat a state that changed behind it.
+  dialog.addEventListener("close", () => {
+    document.documentElement.style.scrollbarGutter = "";
+    const region = $("game-announcement"),
+      text = region.textContent;
+    if (text === announced) return;
+    region.textContent = "";
+    requestAnimationFrame(() => {
+      if (!region.textContent) region.textContent = text;
+    });
+  });
   dialog.querySelector("[data-close-dialog]").addEventListener("click", () => dialog.close());
   const outside = (event) => {
     const rect = dialog.getBoundingClientRect();
@@ -140,10 +202,14 @@ for (const name of ["rules", "settings"]) {
 
 $("start").addEventListener("click", () => {
   game.start();
-  $("enemy-board").querySelector("button:not(:disabled)")?.focus();
+  $("enemy-board").querySelector(".cell[tabindex=\"0\"]")?.focus();
 });
 for (const button of document.querySelectorAll("[data-delay]")) {
-  button.addEventListener("click", () => game.setDelay(Number(button.dataset.delay)));
+  button.addEventListener("click", () => {
+    const delay = Number(button.dataset.delay);
+    game.setDelay(delay);
+    if (game.delay === delay) preferences.write("statki-pace", String(delay));
+  });
 }
 $("shuffle").addEventListener("click", () => game.shuffleFleet());
 for (const button of [$("new-game"), $("replay")]) {

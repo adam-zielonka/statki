@@ -28,3 +28,12 @@ export const staticText = {
   ".rules li:nth-child(3)":
     "<strong>Zatop całą flotę.</strong> Statki są proste i nie stykają się. Wodę wokół zatopionego oznaczymy za Ciebie.",
 };
+
+// Accessible names of board cells, keyed by cell state.
+export const cellLabels = {
+  unknown: "nieodkryte",
+  miss: "pudło",
+  blocked: "woda przy zatopionym statku",
+  hit: "trafiony",
+  sunk: "zatopiony",
+};

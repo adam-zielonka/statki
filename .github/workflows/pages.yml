@@ -18,15 +18,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.22.0
-      - uses: pnpm/action-setup@v6
+      # Third-party action in the job that builds the deployed site: pinned to a commit.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      # GitHub withdrew this advisory. Remove the filter once npm drops the record.
-      - run: pnpm audit --audit-level=high --ignore GHSA-fc5q-39xc-vjpf
+      - run: pnpm audit --audit-level=high
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:browser
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

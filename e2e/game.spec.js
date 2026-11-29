@@ -17,6 +17,8 @@ function enemyFleet() {
   }
 }
 
+const openCell = "#enemy-board .cell[aria-disabled=\"false\"]";
+
 // Keep the browser's native clock: replacing it masks Window timer receiver errors.
 async function prepare(page) {
   const errors = [];
@@ -35,7 +37,7 @@ async function prepare(page) {
 
 async function passTurn(page, restart = false) {
   // Restart within the same task to cancel the pending native timer before it fires.
-  return page.evaluate(shouldRestart => {
+  return page.evaluate(([shouldRestart, selector]) => {
     for (let shot = 0; shot < 21; shot++) {
       if (document.getElementById("player-status").dataset.state === "under-attack") {
         const labels = [...document.querySelectorAll(".board-status")].map(label => ({
@@ -48,10 +50,10 @@ async function passTurn(page, restart = false) {
         }
         return labels;
       }
-      document.querySelector("#enemy-board button:enabled").click();
+      document.querySelector(selector).click();
     }
     throw new Error("Could not pass the turn to the opponent");
-  }, restart);
+  }, [restart, openCell]);
 }
 
 for (const id of ["random", "hunter", "parity", "sonar"]) {
@@ -79,14 +81,78 @@ test("opening rules and settings keeps the opponent moving", async ({ page }) =>
   const errors = await prepare(page);
   await page.locator("#start").click();
   await passTurn(page);
+  await page.evaluate(() => {
+    const region = document.getElementById("game-announcement");
+    window.spoken = [];
+    new MutationObserver(() => window.spoken.push(region.textContent))
+      .observe(region, { childList: true, characterData: true, subtree: true });
+  });
   await page.locator("#rules-open").click();
   await expect(page.locator("#rules-dialog")).toBeVisible();
   await expect(page.locator("#player-board .last-shot")).toHaveCount(1);
   await expect(page.locator("#enemy-status")).toHaveAttribute("data-state", "attacking", { timeout: 15000 });
+  const missed = await page.locator("#game-announcement").textContent();
+  expect(missed).toMatch(/^Hugo strzela w [A-J]\d+: pudło\. Twój ruch\.$/);
   await page.keyboard.press("Escape");
+  // The live region was inert behind the modal, so the current state is spoken again.
+  await expect.poll(() => page.evaluate(() => window.spoken.slice(-2))).toEqual(["", missed]);
   await page.locator("#settings-open").click();
   await expect(page.locator("#settings-dialog")).toBeVisible();
-  await expect(page.locator("#enemy-board button:enabled").first()).toBeEnabled();
+  await expect(page.locator(openCell)).not.toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("keyboard focus stays on the enemy board through shots and turns", async ({ page }) => {
+  const errors = await prepare(page);
+  await page.locator("#settings-open").click();
+  await page.locator("[data-delay=\"250\"]").click();
+  await page.locator(".settings .dialog-close").click();
+  await page.locator("#start").focus();
+  await page.keyboard.press("Enter");
+  const focused = () => page.evaluate(() => {
+    const cell = document.activeElement.closest("#enemy-board .cell");
+    return cell ? cell.getAttribute("aria-label") : document.activeElement.id || document.activeElement.tagName;
+  });
+  const announcement = page.locator("#game-announcement");
+  expect(await focused()).toBe("A1: nieodkryte");
+  await expect(page.locator("#enemy-board .cell[tabindex=\"0\"]")).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  expect(await focused()).toBe("B2: nieodkryte");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  expect(await focused()).toBe("B1: nieodkryte");
+
+  // A hit keeps the turn, and the arrows keep working from the fired cell.
+  const [hit] = enemyFleet();
+  await page.locator("#enemy-board").getByRole("button", { name: `${hit}: nieodkryte`, exact: true }).focus();
+  await page.keyboard.press("Enter");
+  expect(await focused()).toBe(`${hit}: trafiony`);
+  await expect(announcement).toHaveText(`Twój strzał w ${hit}: trafiony. Twój ruch.`);
+  await page.keyboard.press("ArrowRight");
+  expect(await focused()).not.toBe(`${hit}: trafiony`);
+  await page.keyboard.press("ArrowLeft");
+  expect(await focused()).toBe(`${hit}: trafiony`);
+
+  // A miss passes the turn; focus waits on the board until the turn comes back.
+  const water = await page.locator(openCell).evaluateAll((cells, fleet) => cells
+    .map(cell => cell.getAttribute("aria-label").split(":")[0])
+    .find(name => !fleet.includes(name)), enemyFleet());
+  await page.locator("#enemy-board").getByRole("button", { name: `${water}: nieodkryte`, exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(openCell)).toHaveCount(0);
+  expect(await focused()).toBe(`${water}: pudło`);
+  await expect(page.locator("#enemy-status")).toHaveAttribute("data-state", "attacking", { timeout: 15000 });
+  await expect(announcement).toHaveText(/^Hugo strzela w [A-J]\d+: pudło\. Twój ruch\.$/);
+  expect(await focused()).toBe(`${water}: pudło`);
+  await page.keyboard.press("ArrowUp");
+  expect(await focused()).toMatch(/^[A-J]\d+: /);
+
+  // The board is a single Tab stop.
+  await page.keyboard.press("Shift+Tab");
+  expect(await focused()).toBe("settings-open");
+  await page.keyboard.press("Tab");
+  expect(await focused()).toMatch(/^[A-J]\d+: /);
   expect(errors).toEqual([]);
 });
 
@@ -109,23 +175,25 @@ for (const outcome of ["win", "loss"]) {
       boards.map(board => board.getBoundingClientRect().top + scrollY));
     const initialPositions = await boardPositions();
     await expect(page.locator(".battle-effects")).toHaveCount(0);
-    await page.locator('.opponent[data-id="sonar"]').click();
+    await page.locator(".opponent[data-id=\"sonar\"]").click();
     await page.locator("#settings-open").click();
-    await page.locator('[data-delay="250"]').click();
+    await page.locator("[data-delay=\"250\"]").click();
     await page.locator(".settings .dialog-close").click();
     await page.locator("#start").click();
     const targets = enemyFleet();
     for (let shot = 0; shot < 100; shot++) {
-      await page.waitForFunction(() => document.querySelector('#enemy-board button:enabled, #result-card.result-note'));
+      await page.waitForFunction(selector => document.querySelector(`${selector}, #result-card.result-note`), openCell);
       if (await page.locator("#result-card.result-note").count()) break;
       await expect(page.locator("#enemy-status")).toHaveText("Atakujesz");
       const target = outcome === "win"
         ? page.locator("#enemy-board").getByRole("button", { name: `${targets[shot]}: nieodkryte`, exact: true })
-        : page.locator("#enemy-board button:enabled").first();
+        : page.locator(openCell).first();
       await target.click();
       if (shot === 0) await expect(page.locator(".battle-effects")).toHaveCount(0);
     }
     await expect(page.locator(".result-note #title")).toHaveText(outcome === "win" ? "Wygrałeś" : "Przegrałeś");
+    // Disabled cells cannot keep focus; the rematch button next to the result takes it.
+    await expect(page.locator("#replay")).toBeFocused();
     await expect(page.locator("#result-card")).toHaveAttribute("data-result", outcome);
     expect(await boardPositions()).toEqual(initialPositions);
     await expect(page.locator(".board-status:visible")).toHaveCount(0);
@@ -174,12 +242,12 @@ for (const outcome of ["win", "loss"]) {
     expect(await page.locator(".masthead button:visible").evaluateAll(nodes => nodes.map(node => node.id)))
       .toEqual(["rules-open", "replay", "settings-open"]);
     await page.locator("#settings-open").click();
-    await page.locator('[data-language="en"]').click();
+    await page.locator("[data-language=\"en\"]").click();
     await expect(page.locator(".result-note #title")).toHaveText(outcome === "win" ? "You won" : "You lost");
     expect(await flame.evaluate(node => node.isConnected)).toBe(true);
     expect(await boardPositions()).toEqual(initialPositions);
     await expect(page.locator("#player-title")).toHaveText("Me");
-    await page.locator('[data-language="pl"]').click();
+    await page.locator("[data-language=\"pl\"]").click();
     await page.keyboard.press("Escape");
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect(await page.locator(".battle-effects").evaluateAll(layers =>
@@ -245,10 +313,15 @@ for (const mobile of [false, true]) {
     });
     const page = await context.newPage();
     const errors = await prepare(page);
-    await page.locator('.opponent[data-id="random"]').click();
+    await page.locator(".opponent[data-id=\"random\"]").click();
+    // The fast pace keeps native timers and only shortens the wait for each enemy turn.
+    await page.locator("#settings-open").click();
+    await page.locator("[data-delay=\"250\"]").click();
+    await page.locator(".settings .dialog-close").click();
     await page.evaluate(() => {
       const boards = [...document.querySelectorAll(".sea-grid")];
-      let previous = boards.map(board => [...board.querySelectorAll(".cell")].map(cell => cell.classList.contains("hit")));
+      let previous = boards.map(board =>
+        [...board.querySelectorAll(".cell")].map(cell => cell.classList.contains("hit")));
       window.readabilityTransitions = [false, false];
       new MutationObserver(() => {
         boards.forEach((board, index) => {
@@ -271,13 +344,14 @@ for (const mobile of [false, true]) {
       })),
     ));
     for (let shot = 0; shot < 64; shot++) {
-      const target = page.locator("#enemy-board button:enabled").first();
+      const target = page.locator(openCell).first();
       if (mobile) await target.tap();
       else {
         await target.focus();
         await page.keyboard.press(shot % 2 ? "Space" : "Enter");
       }
-      await page.waitForFunction(() => document.querySelector("#enemy-status[data-state=attacking], #result-card.result-note"));
+      await page.waitForFunction(() =>
+        document.querySelector("#enemy-status[data-state=attacking], #result-card.result-note"));
       const current = await snapshot();
       current.forEach(board => board.forEach(cell => {
         if (cell.sunk) expect(cell.mark).toBe("×");

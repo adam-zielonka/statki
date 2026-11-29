@@ -59,6 +59,8 @@ export class Game {
 
   setDelay(delay) {
     if (!Number.isFinite(delay) || delay < 100 || delay > 2000) return;
+    // Re-selecting the current pace must not postpone a pending enemy shot.
+    if (delay === this.delay) return;
     this.delay = delay;
     this.clearPending();
     this.emit();
@@ -77,7 +79,6 @@ export class Game {
       actor,
       coordinate: coordinate(row, col),
     });
-    this.history = this.history.slice(0, 8);
     if (result.won) {
       this.phase = "over";
       this.winner = actor;

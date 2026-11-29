@@ -6,8 +6,8 @@ Statki są bez wypełnienia,
 obrysowane lekko nierówną kreską granatowego „długopisu”, a trafienia wyglądają jak ręcznie stawiane iksy. Po zatopieniu
 iksy zostają, a cały statek wyróżnia wspólny obrys bez wypełnienia.
 Odręczne nagłówki i kolorowe notatki uzupełniają papierowy styl.
-Fonty Caveat i DM Sans są serwowane lokalnie; ich licencje SIL OFL znajdują się
-w `public/fonts/`.
+Fonty Caveat i DM Sans są serwowane lokalnie jako podzbiory WOFF2 (alfabet łaciński
+z polskimi znakami); ich licencje SIL OFL znajdują się w `public/fonts/`.
 Przed startem wybierz przeciwnika i wylosuj swoją flotę. Trafienie daje kolejny strzał,
 a pudło przekazuje turę. Statki nie stykają się, również po przekątnej.
 Woda wokół zatopionego statku jest oznaczana automatycznie.
@@ -44,8 +44,14 @@ Gdy statek przylega do brzegu planszy, ramka zastępuje tę krawędź jego obrys
 Przyciski przy krawędziach nagłówka otwierają okna zasad i ustawień.
 W ustawieniach wybierzesz tempo
 rywala (spokojne, zwykłe lub szybkie), język, rozpoczniesz nową grę i otworzysz GitHub.
+Wybrany przeciwnik i tempo są zapamiętywane w przeglądarce, tak jak język.
 Otwarcie zasad lub ustawień nie przerywa rozgrywki. Nowa gra anuluje oczekujące
-ruchy komputera. Planszę można obsługiwać klawiaturą: Tab, strzałki oraz Enter lub spacja.
+ruchy komputera. Planszę można obsługiwać klawiaturą: plansza rywala to jeden
+przystanek klawisza Tab, strzałki przechodzą po wszystkich polach (także ostrzelanych),
+a Enter lub spacja oddaje strzał. Fokus zostaje na planszy po strzale i w turze rywala,
+a po końcu partii przechodzi na przycisk rewanżu. Komunikaty dla czytników ekranu
+podają, kto strzelał, w które pole i z jakim wynikiem. W trybie wysokiego kontrastu
+statki, flota i legenda pozostają widoczne.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup and validation.
 
@@ -55,6 +61,6 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup and validation.
 The browser version supports Polish and English. On the first visit it uses the
 first supported language from the browser’s preferences, falling back to English.
 The English / Polski buttons in Settings save an explicit choice
-in this application’s local storage.
+in this application’s local storage, as do the chosen opponent and pace.
 Switching language preserves the current game. If storage is blocked, language switching
 still works for the current visit.

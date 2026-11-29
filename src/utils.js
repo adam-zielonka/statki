@@ -56,19 +56,19 @@ export function getXY(id) {
   return [charToNumber(id.substring(0, 1)), id.substring(1) - 1];
 }
 
-export function getRandom(min, max) {
-  return Math.floor(Math.random() * (max - min)) + min;
+export function getRandom(min, max, random = Math.random) {
+  return Math.floor(random() * (max - min)) + min;
 }
 
-function setShip(masts, board) {
+function setShip(masts, board, random) {
   let result = [];
   let tries = 0;
   while (tries < 100) {
     ++tries;
     result = [];
-    let x = getRandom(0, 10);
-    let y = getRandom(0, 10);
-    let vh = getRandom(0, 2);
+    let x = getRandom(0, 10, random);
+    let y = getRandom(0, 10, random);
+    let vh = getRandom(0, 2, random);
     if (vh === 0) {
       if (x + masts > 10) continue;
       let ok = true;
@@ -119,11 +119,12 @@ function getNewBoard() {
   return board;
 }
 
-export function generateShips() {
+// The default is read on every call, so tests that replace Math.random still control placement.
+export function generateShips(random = Math.random) {
   while (true) {
     const board = getNewBoard();
     const ships = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1].map((masts) =>
-      setShip(masts, board),
+      setShip(masts, board, random),
     );
     if (!ships.find((ship) => ship.length < 1)) return ships;
   }

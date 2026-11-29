@@ -3,8 +3,6 @@ export const OPPONENTS = [
     id: "random",
     name: "Felek",
     role: "Odkrywca",
-    level: "Na rozgrzewkę",
-    icon: "✦",
     description:
       "Strzela losowo. Lubi niespodzianki i daje Ci czas na znalezienie własnej taktyki.",
   },
@@ -12,8 +10,6 @@ export const OPPONENTS = [
     id: "hunter",
     name: "Hugo",
     role: "Łowca",
-    level: "Czujny rywal",
-    icon: "⌖",
     description:
       "Szuka losowo, ale po trafieniu sprawdza sąsiadów i podąża wzdłuż statku.",
   },
@@ -21,8 +17,6 @@ export const OPPONENTS = [
     id: "parity",
     name: "Ada",
     role: "Strategini",
-    level: "Krok do przodu",
-    icon: "◇",
     description:
       "Szuka w szachownicę i dobija trafione statki. Nie pomija też pojedynczych masztów.",
   },
@@ -30,8 +24,6 @@ export const OPPONENTS = [
     id: "sonar",
     name: "Lena",
     role: "Nawigatorka",
-    level: "Pełne skupienie",
-    icon: "◉",
     description:
       "Liczy możliwe położenia pozostałych statków. Celuje tam, gdzie pasuje najwięcej układów.",
   },

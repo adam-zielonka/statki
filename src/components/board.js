@@ -1,5 +1,6 @@
 import { t } from "../i18n.js";
 import { coordinate } from "../engine/board.js";
+import { cellLabels } from "../static-translations.js";
 import { createBattleEffects } from "./battle-effects.js";
 import crossUrl from "/pen-cross.svg?url";
 
@@ -11,13 +12,7 @@ cross.innerHTML = [
   "</svg>",
 ].join("");
 
-const labels = {
-  unknown: "nieodkryte",
-  miss: "pudło",
-  blocked: "woda przy zatopionym statku",
-  hit: "trafiony",
-  sunk: "zatopiony",
-};
+const steps = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 export function createBoard(element, onShot) {
   const corner = document.createElement("span");
@@ -32,6 +27,15 @@ export function createBoard(element, onShot) {
     element.append(axis);
   }
   const buttons = [];
+  // A target board is a single Tab stop; arrows move between its cells.
+  let current = 0,
+    renderedBoard = null;
+  const setCurrent = (index) => {
+    if (!onShot || index === current) return;
+    buttons[current].tabIndex = -1;
+    buttons[index].tabIndex = 0;
+    current = index;
+  };
   for (let row = 0; row < 10; row++) {
     const axis = document.createElement("span");
     axis.className = "axis";
@@ -50,30 +54,26 @@ export function createBoard(element, onShot) {
       mark.setAttribute("aria-hidden", "true");
       button.append(mark);
       button.addEventListener("click", () => onShot?.(row, col));
+      button.addEventListener("focus", () => setCurrent(row * 10 + col));
       button.addEventListener("keydown", (event) => {
-        const step = {
-          ArrowUp: -10,
-          ArrowDown: 10,
-          ArrowLeft: -1,
-          ArrowRight: 1,
-        }[event.key];
+        const step = steps[event.key];
         if (!step) return;
         event.preventDefault();
-        let next = row * 10 + col + step;
-        while (next >= 0 && next < 100) {
-          if (!buttons[next].disabled) {
-            buttons[next].focus();
-            break;
-          }
-          next += step;
-        }
+        const [r, c] = [row + step[0], col + step[1]];
+        // Fired cells stay reachable, so their results can be read back.
+        if (r >= 0 && r < 10 && c >= 0 && c < 10) buttons[r * 10 + c].focus();
       });
       buttons.push(button);
       element.append(button);
     }
   }
   const updateEffects = createBattleEffects(element);
-  return (board, { interactive = false, reveal = false, last, finished = false, winner = false } = {}) => {
+  return (board, options = {}) => {
+    const { active = false, interactive = false, reveal = false, last, finished = false, winner = false } = options;
+    if (board !== renderedBoard) {
+      setCurrent(0);
+      renderedBoard = board;
+    }
     for (let row = 0; row < 10; row++) {
       for (let col = 0; col < 10; col++) {
         const cell = board.cells[row][col],
@@ -107,10 +107,16 @@ export function createBoard(element, onShot) {
         } else {
           mark.textContent = ["miss", "blocked"].includes(cell.state) ? "·" : "";
         }
-        button.disabled = !interactive || cell.state !== "unknown";
+        const available = interactive && cell.state === "unknown";
+        if (onShot && active) {
+          // Native disabling would drop focus to the page after every shot.
+          button.disabled = false;
+          button.tabIndex = row * 10 + col === current ? 0 : -1;
+        } else button.disabled = !available;
+        if (onShot) button.setAttribute("aria-disabled", String(!available));
         button.setAttribute(
           "aria-label",
-          `${coordinate(row, col)}: ${t(visibleShip ? "statek" : labels[cell.state])}`,
+          `${coordinate(row, col)}: ${visibleShip ? t("statek") : t(cellLabels[cell.state])}`,
         );
       }
     }
